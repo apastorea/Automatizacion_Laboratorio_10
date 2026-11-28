@@ -10,13 +10,17 @@
 \usepackage{balance}
 \usepackage{placeins}
 \usepackage{stfloats}
+\usepackage{eso-pic}
 \sisetup{output-decimal-marker={,},per-mode=symbol}
 \graphicspath{{../05_Resultados/figuras/}}
 
 \title{Laboratorio 10: Filtro de Kalman y regulador LQG digital con acción integral}
 \author{\IEEEauthorblockN{Aldo Pastore}
 \IEEEauthorblockA{Automatización -- Ingeniería Electrónica\\
-Universidad Católica ``Nuestra Señora de la Asunción''}}
+Facultad de Ciencias y Tecnología\\
+Universidad Católica ``Nuestra Señora de la Asunción''\\
+Asunción, Paraguay\\
+\texttt{aldo.pastore@uc.edu.py}}}
 
 \begin{document}
 \maketitle
@@ -443,4 +447,10 @@ Prentice Hall, 1995.
 \emph{Kalman Filtering: Theory and Practice Using MATLAB}, 4th ed. Wiley, 2015.
 \end{thebibliography}
 
+\AddToShipoutPictureFG*{%
+  \AtPageLowerLeft{%
+    \hspace*{\dimexpr\paperwidth-10mm\relax}%
+    \raisebox{7mm}[0pt][0pt]{\makebox[0pt][r]{\footnotesize SDG}}%
+  }%
+}
 \end{document}
