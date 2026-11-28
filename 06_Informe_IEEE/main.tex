@@ -1,0 +1,446 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{siunitx}
+\usepackage{microtype}
+\usepackage{balance}
+\usepackage{placeins}
+\usepackage{stfloats}
+\sisetup{output-decimal-marker={,},per-mode=symbol}
+\graphicspath{{../05_Resultados/figuras/}}
+
+\title{Laboratorio 10: Filtro de Kalman y regulador LQG digital con acción integral}
+\author{\IEEEauthorblockN{Aldo Pastore}
+\IEEEauthorblockA{Automatización -- Ingeniería Electrónica\\
+Universidad Católica ``Nuestra Señora de la Asunción''}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Se desarrolla un regulador LQG digital con acción integral para una planta
+analógica de segundo orden. El diseño utiliza el modelo identificado y validado
+en el laboratorio anterior. Las covarianzas se obtienen de seis registros
+experimentales: dos capturas basales y dos repeticiones para cada punto de
+inyección. Las dos rutas físicas producen intensidades equivalentes de ruido de
+proceso que difieren \SI{0.71}{\percent}. A partir de estas medidas se calcula
+el filtro de Kalman estacionario, se verifica la convergencia recursiva de
+Riccati y se lo compara con un observador actual cinco veces más rápido que el
+modo dominante del regulador. La simulación con referencia de \SI{0.5}{V}
+mantiene el mando por debajo de \SI{0.508}{V}, sin saturaciones. El algoritmo y
+la telemetría se implementan en el PSoC 5LP y se contrastan en doce ensayos de
+lazo cerrado. Los tiempos de subida quedan entre 46 y \SI{50}{ms}, el error
+estacionario medio no supera \SI{0.275}{mV} y no se registran saturaciones.
+Frente a MATLAB, el RMSE de seguimiento difiere menos de
+\SI{1.8}{\percent} y el mando RMS menos de \SI{3.3}{\percent}. La
+varianza centrada de la innovación de Kalman queda entre 0.81 y 1.14 veces la
+predicha, aunque persiste un sesgo de $-3.7$ a \SI{-4.0}{mV}.
+\end{abstract}
+
+\begin{IEEEkeywords}
+acción integral, filtro de Kalman, LQG, modelo identificado, PSoC 5LP.
+\end{IEEEkeywords}
+
+\section{Introducción}
+La realimentación óptima de estados presupone que el vector de estado está
+disponible. En la planta real solo se mide la salida, y esa medición contiene
+ruido, offsets y cuantización. El filtro de Kalman permite reconstruir los
+estados ponderando la confianza relativa en el modelo y en la medida. Al
+combinarlo con el regulador integral del laboratorio anterior se obtiene una
+estructura LQG capaz de seguir referencias constantes y responder ante
+perturbaciones sin medir directamente todos los estados.
+
+El trabajo, planteado a partir de las consignas de la práctica \cite{enunciado},
+comprende la elección del período de muestreo, la determinación
+experimental de $R_v$ y $R_w$, la solución estacionaria y recursiva de Riccati,
+el diseño del regulador aumentado y la comparación con un observador de
+dinámica prefijada. La misma formulación se trasladó al PSoC y se preparó una
+trama UART que registra los estados estimados, la innovación, el integrador y
+el mando aplicado.
+
+\section{Modelo y período de muestreo}
+El modelo identificado posee ganancia $K=1.002941$ y constantes de tiempo
+$\tau_1=\SI{9.06915}{ms}$ y $\tau_2=\SI{0.774399}{ms}$. Su discretización ZOH
+con $T_s=\SI{2}{ms}$ es
+\begin{align}
+A&=\begin{bmatrix}0.802095314&0\\-0.249628290&0.075573623\end{bmatrix},\nonumber\\
+B&=\begin{bmatrix}-0.631610701\\0.130459085\end{bmatrix},\qquad
+C=\begin{bmatrix}0&1\end{bmatrix}.                                      \label{eq:modelo}
+\end{align}
+Las matrices de controlabilidad y observabilidad tienen rango dos. La frecuencia
+de muestreo de \SI{500}{Hz} es 28.5 veces mayor que la frecuencia de corte del
+modo dominante. Además, el peor tiempo de interrupción medido previamente,
+\SI{117}{\micro s}, ocupa apenas \SI{5.85}{\percent} del período. El modo
+asociado a $\tau_2$ no queda resuelto con igual detalle, pues $\tau_2<T_s$ y su
+polo discreto es $0.0756$; esta limitación se acepta porque el modelo discreto
+de (\ref{eq:modelo}) fue validado experimentalmente y el modo rápido decae más
+del \SI{92}{\percent} entre muestras. El criterio combina, por tanto, la
+resolución temporal de la planta con la carga de cómputo disponible, tal como se
+recomienda al implementar controladores digitales \cite{franklin}.
+
+\section{Caracterización del ruido}
+La planta se representa mediante
+\begin{equation}
+x[k+1]=Ax[k]+Bu[k]+B_1w[k],\qquad y_m[k]=Cx[k]+v[k],
+\end{equation}
+con $B_1=[1\;0]^T$. Esta elección ubica la perturbación equivalente en el estado
+intermedio $x_1$. $R_v$ se estimó con la planta en reposo. Para obtener $R_w$ se
+inyectó ruido de banda ancha, primero por una resistencia de \SI{150}{k\ohm} en
+la entrada y luego por \SI{15}{k\ohm} en el punto medio. Cada condición se
+repitió dos veces y se descartaron los primeros \SI{100}{ms} posteriores al
+reinicio.
+
+El Agilent 33220A se configuró en carga \texttt{High Z}, offset nulo y función
+\texttt{Noise}. Se aplicaron \SI{2.273}{V_{RMS}} en la rama de entrada y
+\SI{500}{mV_{RMS}} en el punto medio. En el Rigol DS1202Z-E se observaron,
+respectivamente, \SI{30}{mV_{pp}} y \SI{114}{mV_{pp}} a la salida, sin indicios
+de recorte. La Tabla~\ref{tab:ruido} resume las 1098 muestras estacionarias
+reunidas por condición.
+
+\begin{table}[!t]
+\caption{Caracterización experimental del ruido}
+\label{tab:ruido}
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+Condición & $\sigma_y$ [mV] & $\sigma_{y,e}$ [mV] & $q_w$ [$\mathrm{V^2}$]\\
+\midrule
+Reposo                         & 1.850 & --    & --\\
+Entrada, \SI{150}{k\ohm}      & 2.849 & 2.166 & $4.7115\times10^{-5}$\\
+Punto medio, \SI{15}{k\ohm}  & 3.583 & 3.068 & $4.7451\times10^{-5}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La varianza adicional se obtuvo restando la varianza basal, no las desviaciones
+estándar. Luego se trasladó a $x_1$ mediante el modelo identificado. Las dos
+estimaciones de $q_w$ difieren \SI{0.71}{\percent}; se adopta su promedio:
+\begin{equation}
+R_v=3.4216\times10^{-6}\,\si{V^2},\qquad
+R_w=4.7283\times10^{-5}\,\si{V^2}.
+\end{equation}
+$R_v$ representa el ruido efectivo de toda la cadena de medida en reposo, no
+solo el ADC. Del mismo modo, $R_w$ es una intensidad discreta equivalente por
+muestra para las perturbaciones ensayadas; esta distinción es necesaria porque
+la covarianza discreta depende del período de muestreo y no comparte directamente
+las unidades de una densidad espectral continua \cite{grewal}. No se conectaron
+ambas ramas al mismo
+tiempo: con un único generador las perturbaciones quedarían correlacionadas y
+podrían sumarse o cancelarse según el signo de cada camino.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{comparacion_ruido_experimental_lab10.png}
+\caption{Registros temporales y espectros de las seis capturas aceptadas.}
+\label{fig:ruido}
+\end{figure}
+
+\section{Filtro de Kalman}
+Se empleó la forma predictor--corrector del filtro discreto \cite{grewal}. En
+cada período se calculan
+\begin{align}
+S[k]&=CM[k]C^T+R_v,\nonumber\\
+K_e[k]&=M[k]C^TS[k]^{-1},\nonumber\\
+P[k]&=M[k]-M[k]C^TS[k]^{-1}CM[k],\nonumber\\
+M[k+1]&=AP[k]A^T+B_1R_wB_1^T.                         \label{eq:riccati}
+\end{align}
+La solución estacionaria de (\ref{eq:riccati}) presenta un residuo de
+$8.64\times10^{-20}$ y resulta
+\begin{align}
+M_\infty&=\begin{bmatrix}
+8.97610\!\times\!10^{-5}&-1.35825\!\times\!10^{-5}\\
+-1.35825\!\times\!10^{-5}&4.35087\!\times\!10^{-6}
+\end{bmatrix},\nonumber\\
+K_{e,\infty}&=\begin{bmatrix}-1.747511&0.559781\end{bmatrix}^T. \label{eq:ke}
+\end{align}
+Los polos del estimador actual son $0.31421$ y $0.08493$. La Fig.~\ref{fig:riccati}
+muestra que, con $M(0)=M_\infty$, la ganancia permanece en su valor estacionario;
+al iniciar con $M(0)=100M_\infty+R_vI$, la recursión converge al mismo resultado.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{convergencia_riccati_kalman_lab10.png}
+\caption{Evolución de $K_e[k]$ y del error de Riccati para dos condiciones iniciales.}
+\label{fig:riccati}
+\end{figure}
+
+\section{Regulador integral y observador de comparación}
+El integrador acumula el error medido y el mando se calcula a partir del estado
+estimado:
+\begin{equation}
+\xi[k+1]=\xi[k]+r[k]-y_m[k],\qquad
+u[k]=-K_x\hat{x}[k]-K_i\xi[k].                         \label{eq:lqg}
+\end{equation}
+La formulación aumentada permite penalizar por separado los estados, el error
+acumulado y el esfuerzo de control \cite{ogata}. Se conservaron las tres
+ponderaciones estudiadas en el Laboratorio 9 para que
+la comparación no mezclara un cambio de estimador con un cambio de regulador.
+
+\begin{table*}[!t]
+\caption{Reguladores LQR con acción integral}
+\label{tab:lqr}
+\centering
+\begin{tabular}{ccccccc}
+\toprule
+Caso & $\mathrm{diag}(Q)$ & $R$ & $K_{x1}$ & $K_{x2}$ & $K_i$ & $\rho(A_{cl})$\\
+\midrule
+1 & $[0.01,\,0.01,\,0.001]$ & 1    & $-0.052957$ & $0.033631$ & $-0.030994$ & 0.97012\\
+2 & $[0.01,\,0.01,\,0.1]$   & 0.1  & $-0.579807$ & $0.837181$ & $-0.773845$ & 0.69300\\
+3 & $[0.01,\,0.01,\,0.001]$ & 0.01 & $-0.608123$ & $0.257676$ & $-0.232969$ & 0.91251\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+El caso 1 privilegia el ahorro de mando, pero su polo dominante anticipa una
+respuesta lenta. El caso 2 es el más rápido y también el más exigente. Se eligió
+el caso 3 como compromiso, con polos $0.91251$, $0.47087$ y $0.07657$. Para la
+comparación se ubicaron los polos del observador actual en la quinta potencia de
+los dos polos dominantes del regulador, lo que produce $0.63270$ y $0.02315$ y
+\begin{equation}
+L_{5x}=\begin{bmatrix}-0.659006&0.758385\end{bmatrix}^T.
+\end{equation}
+El modo dominante del control equivale a \SI{21.8}{ms}; el de Kalman, a
+\SI{1.73}{ms}, y el del observador 5x, a \SI{4.37}{ms}. Ambos estimadores son
+más rápidos que la dinámica que deben acompañar.
+
+\section{Selección de la referencia y simulación}
+En la revisión más reciente del Laboratorio 9 se ensayaron referencias de 0.25,
+0.50, 0.75 y \SI{1.00}{V}. Se exigió ausencia de saturación y un peor mando
+menor que \SI{0.8}{V}, dejando \SI{0.2}{V} de margen respecto del límite físico.
+Los máximos obtenidos fueron 0.343, 0.687, 1.010 y \SI{1.180}{V}; por ello
+\SI{0.5}{V} fue la mayor amplitud que cumplió el criterio para los tres
+controladores. En el banco también produjo señales claramente visibles a
+\SI{0.2}{V/div}.
+
+Para el Laboratorio 10 se mantuvo esa referencia y se aplicó la misma realización
+seudogaussiana a ambos estimadores. La simulación incluye límites de
+$\pm\SI{1}{V}$, cuantización asimétrica de los DAC y anti-windup.
+
+\begin{table}[!t]
+\caption{Resultados simulados con referencia de \SI{0.5}{V}}
+\label{tab:simulacion}
+\centering
+\small
+\begin{tabular}{lcc}
+\toprule
+Métrica & Kalman & Observador 5x\\
+\midrule
+RMSE $x_1$ [mV]       & 8.107 & 9.248\\
+RMSE $x_2$ [mV]       & 1.374 & 1.504\\
+RMSE seguimiento [mV] & 82.278 & 82.233\\
+$u_{\mathrm{RMS}}$ [mV] & 487.46 & 487.45\\
+$|u|_{\max}$ [mV]     & 507.22 & 507.22\\
+Saturaciones           & 0 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Kalman reduce el error de estimación de $x_1$ en \SI{12.3}{\percent} y el de
+$x_2$ en \SI{8.7}{\percent}. Esa mejora no se traduce en una diferencia
+apreciable del esfuerzo de control ni del seguimiento para esta realización.
+La comparación de la Fig.~\ref{fig:comparacion} debe interpretarse como un
+ensayo reproducible, no como una prueba estadística de superioridad.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{comparacion_kalman_observador_lab10.png}
+\caption{Respuesta simulada con Kalman estacionario y con el observador 5x.}
+\label{fig:comparacion}
+\end{figure}
+
+\section{Implementación y validación experimental}
+El algoritmo de (\ref{eq:lqg}) se ejecuta cada \SI{2}{ms}. La innovación se
+forma correctamente a partir de la salida medida y la salida estimada,
+$y_m-C\hat{x}$, y corrige la predicción antes de calcular el mando. La UART
+transmite $r$, $y_m$, $\hat{x}_1$, $\hat{x}_2$, $\xi$, la innovación, el mando
+solicitado y el mando aplicado. La transmisión se realiza después de adquirir
+las 600 muestras para no introducir jitter en la interrupción.
+
+El rango de actuación heredado del Laboratorio 9 es $\pm\SI{1}{V}$, con parada
+si la salida supera $\pm\SI{1.5}{V}$. El período observado permaneció entre
+1999 y \SI{2001}{\micro s} y el peor tiempo de ejecución fue
+\SI{116}{\micro s}. Después de los ensayos se recompiló el proyecto en
+\texttt{MONITOR}, condición en la que ambos DAC quedan en cero.
+
+Para cada estimador se realizaron dos capturas basales, dos con el ruido del
+Agilent aplicado por \SI{150}{k\ohm} en la entrada y dos por \SI{15}{k\ohm} en
+el punto medio. Cada registro contiene 600 muestras; la referencia de
+\SI{500}{mV} permanece activa durante 301 muestras. Se conservaron además las
+trazas J6--J7 del Rigol. La Tabla~\ref{tab:experimental} presenta el promedio de
+las dos repeticiones. El tiempo de establecimiento exige que la salida permanezca
+dentro del \SI{2}{\percent} de la amplitud del escalón hasta que finalice la
+referencia; por ello es particularmente sensible a excursiones aisladas de
+ruido.
+
+\begin{table*}[!t]
+\caption{Resultados físicos del LQG; promedio de dos repeticiones por condición}
+\label{tab:experimental}
+\centering
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+Estimador & Condición & $t_{10-90}$ [ms] & $t_{s,2\%}$ [ms] & $e_{ss}$ [mV] &
+RMS$(y_m-\hat y)$ [mV] & RMS innovación [mV] & $|u|_{\max}$ [mV]\\
+\midrule
+Kalman & Basal       & 48 & 110 &  0.015 & 2.121 & 5.021 & 521.0\\
+Kalman & Entrada     & 49 & 108 &  0.030 & 2.194 & 4.821 & 519.0\\
+Kalman & Punto medio & 49 & 352 &  0.085 & 2.405 & 5.284 & 527.5\\
+Obs. 5x & Basal       & 47 &  97 & -0.195 & 1.928 & 7.871 & 519.0\\
+Obs. 5x & Entrada     & 49 & 108 &  0.080 & 1.934 & 7.349 & 519.0\\
+Obs. 5x & Punto medio & 47 & 328 & -0.275 & 1.973 & 8.273 & 521.0\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+La Fig.~\ref{fig:experimental} muestra que la dinámica macroscópica casi no
+cambia al sustituir el estimador. Los tiempos de subida se concentran entre 46
+y \SI{50}{ms}, y los sobrepasamientos medios permanecen entre 1.0 y
+\SI{1.9}{\percent}. El ruido del punto medio aumenta la dispersión estacionaria
+y provoca cruces tardíos de la banda del \SI{2}{\percent}, aunque la media final
+continúa a menos de \SI{0.3}{mV} de la referencia. En las doce capturas las
+banderas de protección permanecieron en cero.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{comparacion_lqg_experimental_lab10.png}
+\caption{Salida y mando en los ensayos físicos. Las líneas finas corresponden a
+las dos repeticiones y las gruesas a su promedio.}
+\label{fig:experimental}
+\end{figure*}
+
+El RMSE experimental de seguimiento se ubicó entre 83.47 y
+\SI{83.71}{mV}, frente a 82.23--\SI{82.28}{mV} en MATLAB; la discrepancia queda
+entre \SI{1.4}{\percent} y \SI{1.8}{\percent}. El mando RMS medido, entre 501.7
+y \SI{503.3}{mV}, supera la simulación en 2.9--\SI{3.3}{\percent}; sus picos de
+519--\SI{527.5}{mV} conservan más de \SI{470}{mV} de margen hasta el límite.
+
+La precisión de estados se examinó por dos caminos. En simulación, donde
+el estado verdadero es conocido, Kalman reduce el RMSE de $x_1$ y $x_2$ en
+\SI{12.3}{\percent} y \SI{8.7}{\percent}. En el banco, su innovación RMS es
+34--\SI{36}{\percent} menor. El observador 5x presenta en cambio un residuo
+$y_m-\hat y$ algo menor, resultado esperable porque su mayor corrección sigue
+con más fidelidad también el ruido de medida; ese residuo no equivale al error
+contra el estado verdadero. Como verificación independiente, $\hat{x}_1$ se
+sincronizó con J6 mediante el cruce de \SI{250}{mV} en J7. En las dos condiciones
+comunes, Kalman obtuvo 80.5 y \SI{66.0}{mV} RMS, frente a 84.9 y
+\SI{67.0}{mV} del observador. Las correlaciones, de 0.76 a 0.91, confirman la
+forma de la trayectoria, pero la cuantización de \SI{40}{mV} de J6 limita una
+comparación más fina.
+
+\subsection{Consistencia de la innovación}
+En una implementación real el error contra el estado verdadero no está
+disponible. Por ese motivo se recurrió también a la innovación: bajo las
+hipótesis del filtro debe presentar media nula, ausencia de correlación temporal
+y covarianza $S[k]=CM[k]C^T+R_v$ \cite{grewal}. En régimen estacionario se
+obtiene
+\begin{equation}
+S_\infty=7.7725\times10^{-6}\,\si{V^2},\qquad
+\sqrt{S_\infty}=\SI{2.788}{mV}.
+\end{equation}
+La Tabla~\ref{tab:innovacion} utiliza las últimas 200 muestras activas de cada
+captura y promedia las dos repeticiones. La razón de varianzas solo se informa
+para Kalman, pues $S_\infty$ no constituye una predicción estadística del
+observador por asignación de polos.
+
+\begin{table*}[!t]
+\caption{Diagnóstico de la innovación en régimen estacionario}
+\label{tab:innovacion}
+\centering
+\small
+\begin{tabular}{llrrrr}
+\toprule
+Estimador & Condición & Media [mV] & $\sigma_\nu$ [mV] &
+$\mathrm{var}(\nu)/S_\infty$ & $\max|\rho_\nu(1{:}20)|$ \\
+\midrule
+Kalman & Basal        & $-3.998$ & 2.506 & 0.811 & 0.332 \\
+Kalman & Entrada      & $-3.690$ & 2.565 & 0.847 & 0.194 \\
+Kalman & Punto medio  & $-3.840$ & 2.973 & 1.138 & 0.227 \\
+Obs. 5x & Basal       & $-7.460$ & 1.452 & -- & 0.227 \\
+Obs. 5x & Entrada     & $-6.518$ & 2.558 & -- & 0.161 \\
+Obs. 5x & Punto medio & $-7.080$ & 3.307 & -- & 0.130 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+La dispersión centrada de Kalman concuerda con la calculada: su desviación
+estándar medida va de 2.51 a \SI{2.97}{mV}, frente a \SI{2.79}{mV}
+predichos. La innovación, sin embargo, no es ideal. Presenta un sesgo de
+$-3.7$ a \SI{-4.0}{mV} y correlaciones máximas de 0.19 a 0.33 en los primeros
+20 retardos. Esto sugiere un pequeño offset o una dinámica no incluida en el
+modelo, pero no invalida la escala adoptada para las covarianzas. También explica
+por qué el estadístico de innovación normalizada, que incluye el sesgo, quedó
+entre 2.62 y 3.04 en lugar del valor unitario ideal. La acción integral mantuvo,
+aun así, el error final de salida por debajo de \SI{0.3}{mV}.
+
+\balance
+\section{Conclusiones}
+El modelo identificado proporcionó una base coherente para el regulador y los
+estimadores. Con $T_s=\SI{2}{ms}$ se dispone de margen holgado de cómputo y se
+representa adecuadamente la dinámica dominante, aunque el modo de
+\SI{0.774}{ms} queda condensado en un polo discreto próximo a cero. Esta
+observación delimita qué parte de la dinámica puede analizarse en detalle con
+los registros actuales.
+
+La medición basal dio $\sigma_v=\SI{1.850}{mV}$. Al inyectar ruido por dos puntos
+distintos se obtuvieron $4.7115\times10^{-5}$ y
+$4.7451\times10^{-5}\,\si{V^2}$ por muestra; la diferencia de
+\SI{0.71}{\percent} respalda el uso de su promedio en el filtro. La ganancia
+$K_{e,\infty}=[-1.747511\;0.559781]^T$ satisface Riccati con residuo
+$8.64\times10^{-20}$ y sus polos quedan dentro del círculo unitario.
+
+El contraste de la innovación completa esa comprobación. Su varianza centrada
+queda entre 0.81 y 1.14 veces $S_\infty$, una correspondencia satisfactoria
+para covarianzas obtenidas en el banco. El sesgo cercano a \SI{-4}{mV} y las
+correlaciones residuales muestran, al mismo tiempo, que el montaje no cumple de
+manera exacta las hipótesis ideales; una calibración de offset o su inclusión
+como estado adicional serían las mejoras naturales si se necesitara mayor
+consistencia estadística.
+
+La referencia de \SI{0.5}{V} corrige la principal limitación de los ensayos
+anteriores: su amplitud es diez veces mayor que el piso de \SI{50}{mV}, mientras
+que el mando máximo simulado de \SI{507.22}{mV} conserva casi la mitad del rango
+físico disponible. Con esta condición, Kalman mejora la reconstrucción de los
+estados entre \SI{8.7}{\percent} y \SI{12.3}{\percent}, aunque el seguimiento y
+el esfuerzo de control resultan prácticamente iguales a los del observador 5x.
+
+La campaña física confirmó que el LQG integral reproduce la respuesta prevista
+por MATLAB. Ambos estimadores alcanzaron \SI{500}{mV} en 46--\SI{50}{ms}, con
+un error final inferior a \SI{0.3}{mV}; aun bajo la perturbación más severa no
+aparecieron saturaciones ni fallas temporales. Las diferencias de 1.4--1.8\%
+en seguimiento y de 2.9--3.3\% en mando son compatibles con la cuantización,
+los offsets y la dinámica no modelada del montaje.
+
+La respuesta externa casi no permite distinguir los estimadores, pero las
+variables internas sí muestran su distinto criterio. Kalman mantiene una
+innovación 34--36\% menor y, cuando se dispone del estado verdadero en la
+simulación, reduce el error de reconstrucción. El observador 5x sigue más de
+cerca la salida medida, incluido su ruido. La comparación de $\hat{x}_1$ con J6
+es coherente con esa lectura, aunque su resolución impide presentar diferencias
+pequeñas como concluyentes.
+
+La referencia de \SI{0.5}{V} aprovechó el rango de la planta sin comprometer la
+seguridad: el mayor mando físico fue \SI{527.5}{mV}, lejos del límite de
+\SI{1}{V}. Así, la cuantización y el ruido instrumental dejaron de dominar la
+evaluación, problema que sí había aparecido con referencias de \SI{50}{mV}. El
+proyecto queda finalmente restaurado en \texttt{MONITOR}, con los DAC en cero,
+pero conserva las configuraciones ensayadas y toda la telemetría necesaria para
+repetir los resultados.
+
+\FloatBarrier
+\begin{thebibliography}{9}
+\bibitem{enunciado} Universidad Católica ``Nuestra Señora de la Asunción'',
+``Filtro de Kalman y regulador LQG con acción integral'', Laboratorio 10, 2026.
+\bibitem{ogata} K. Ogata, \emph{Discrete-Time Control Systems}, 2nd ed.
+Prentice Hall, 1995.
+\bibitem{franklin} G. F. Franklin, J. D. Powell and M. L. Workman,
+\emph{Digital Control of Dynamic Systems}, 3rd ed. Addison-Wesley, 1998.
+\bibitem{grewal} M. S. Grewal and A. P. Andrews,
+\emph{Kalman Filtering: Theory and Practice Using MATLAB}, 4th ed. Wiley, 2015.
+\end{thebibliography}
+
+\end{document}

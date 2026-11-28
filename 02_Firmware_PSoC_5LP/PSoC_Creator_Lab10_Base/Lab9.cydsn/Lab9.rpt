@@ -1,0 +1,16 @@
+Loading plugins phase: Elapsed time ==> 0s.293ms
+<CYPRESSTAG name="CyDsfit arguments...">
+cydsfit arguments: -.fdsnotice -.fdswarpdepfile=warp_dependencies.txt -.fdselabdepfile=elab_dependencies.txt -.fdsbldfile=generated_files.txt -.fdsreffile=referenced_files.txt -p C:\Users\aldop\OneDrive\Documentos\UCA\2026\2do Semestre\Automatizacion\Laboratorio 10\02_Firmware_PSoC_5LP\PSoC_Creator_Lab10_Base\Lab9.cydsn\Lab9.cyprj -d CY8C5888LTQ-LP097 -s C:\Users\aldop\OneDrive\Documentos\UCA\2026\2do Semestre\Automatizacion\Laboratorio 10\02_Firmware_PSoC_5LP\PSoC_Creator_Lab10_Base\Lab9.cydsn\Generated_Source\PSoC5 -- -yv2 -q10 -ygs -o2 -v3 -.fftcfgtype=LE
+</CYPRESSTAG>
+Building customizer for project 'Downloads ( 4.4)'
+Building Resources...
+ERROR: La ruta de acceso especificada o el nombre de archivo (o ambos) son demasiado largos. El nombre de archivo completo debe ser inferior a 260 caracteres y el nombre del directorio debe ser inferior a 248.
+ADD: prj.M0123: error: La ruta de acceso especificada o el nombre de archivo (o ambos) son demasiado largos. El nombre de archivo completo debe ser inferior a 260 caracteres y el nombre del directorio debe ser inferior a 248.
+
+Customizer build for 'Downloads ( 4.4)' failed
+<CYPRESSTAG name="Design elaboration results...">
+ADD: sdb.M0033: error: The instance 'isr', of component cy_isr_v1_71, contains an error. Failed to load assembly, 'C:\Users\aldop\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{d70c5903-f545-4f50-8c94-ee86acaf9034}\Cypress Semiconductor\PSoC Creator\4.4\customizer_cache\Downloads ( 4.4)_bd7503127efc740b8eb5b9fcb847577860ffe8977361ec9e20b797adc58c74c6.dll'
+ * C:\Users\aldop\OneDrive\Documentos\UCA\2026\2do Semestre\Automatizacion\Laboratorio 10\02_Firmware_PSoC_5LP\PSoC_Creator_Lab10_Base\Lab9.cydsn\TopDesign\TopDesign.cysch (Instance:isr)
+
+</CYPRESSTAG>
+Elaboration phase: Elapsed time ==> 2s.083ms

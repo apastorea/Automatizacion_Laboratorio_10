@@ -1,0 +1,18 @@
+tmp/
+.matlab_pref/
+Base para Laboratorio Kalman/
+/Lab10_Kalman_LQG.pdf
+*.asv
+*.aldop
+slprj/
+*.autosave
+02_Firmware_PSoC_5LP/tests/*.o
+02_Firmware_PSoC_5LP/tests/*.exe
+02_Firmware_PSoC_5LP/PSoC_Creator_Lab10_Base/Lab9.cydsn/Generated_Source/
+02_Firmware_PSoC_5LP/PSoC_Creator_Lab10_Base/Lab9.cydsn/CortexM3/
+02_Firmware_PSoC_5LP/PSoC_Creator_Lab10_Base/Lab9.cydsn/codegentemp/
+06_Informe_IEEE/main.aux
+06_Informe_IEEE/main.log
+06_Informe_IEEE/main.pdf
+04_Ensayos/capturas/lqg_obs5x_basal_invalid_doble_reset_20261127.csv
+

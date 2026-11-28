@@ -1,0 +1,7 @@
+nombres,valores
+instrumento,"RIGOL TECHNOLOGIES,DS1202Z-E,DS1ZE275014864,00.06.04"
+canal_1,"J6: x1, sonda 10X"
+canal_2,"J7: y=x2, sonda 1X"
+preambulo_ch1,"0,0,1200,1,0.001,-0.6006,0,0.04,0,127"
+preambulo_ch2,"0,0,1200,1,0.001,-0.6006,0,0.008,0,127"
+muestras,"1200"
